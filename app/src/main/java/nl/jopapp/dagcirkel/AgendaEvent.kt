@@ -36,8 +36,8 @@ private val purple = Color(0xFFAB47BC)
 val sampleEvents = listOf(
     AgendaEvent("Slapen", t(0), t(7), Color(0xFF5C6BC0)),
     AgendaEvent("Ontbijt", t(7, 15), t(7, 45), Color(0xFFFFB300)),
-    AgendaEvent("036 - 5h.in1 - Inf", t(8, 30), t(9, 15), purple, Lesson("Inf", "036", "5h.in1")),
-    AgendaEvent("036 - 4v.in1 - Inf", t(9, 15), t(10, 0), purple, Lesson("Inf", "036", "4v.in1")),
+    AgendaEvent("036 - 5h.in1 - Inf", t(8, 45), t(9, 30), purple, Lesson("Inf", "036", "5h.in1")),
+    AgendaEvent("036 - 4v.in1 - Inf", t(9, 30), t(10, 15), purple, Lesson("Inf", "036", "4v.in1")),
     AgendaEvent("Lunch", t(12), t(12, 45), Color(0xFFFF7043)),
     AgendaEvent("036 - 5h.in1, 6v.in1 - App", t(15, 45), t(16, 30), purple, Lesson("App", "036", "5h.in1, 6v.in1")),
     AgendaEvent("Sporten", t(18, 30), t(19, 30), Color(0xFFEC407A)),
