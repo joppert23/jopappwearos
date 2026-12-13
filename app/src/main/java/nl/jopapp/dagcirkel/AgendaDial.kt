@@ -94,12 +94,52 @@ fun AgendaDial(
             )
         }
 
-        // Wijzer voor de huidige tijd.
-        val handInner = radius - ringWidth / 2f - size.minDimension * 0.025f
-        val handOuter = radius + ringWidth / 2f + margin / 2f
-        drawRadialLine(nowMinute, handInner, handOuter, Color.White, ringWidth * 0.18f, StrokeCap.Round)
-        drawCircle(Color.White, radius = ringWidth * 0.16f, center = pointOnCircle(nowMinute, handInner))
+        // Markering op de ring: hier zit je nu in je dag.
+        val markInner = radius - ringWidth / 2f - size.minDimension * 0.015f
+        val markOuter = radius + ringWidth / 2f + margin / 2f
+        drawRadialLine(nowMinute, markInner, markOuter, Color.White, ringWidth * 0.18f, StrokeCap.Round)
     }
+}
+
+/**
+ * Klokwijzers vanuit het midden.
+ * De kleine (uur)wijzer draait één keer per dag rond, net als de 24-uursring.
+ * De grote (minuten)wijzer draait één keer per uur rond.
+ */
+@Composable
+fun ClockHands(
+    hour: Int,
+    minute: Int,
+    second: Int,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val d = size.minDimension
+        val ringWidth = d * 0.11f
+        val innerRadius = d / 2f - ringWidth - d * 0.02f
+
+        val dayFraction = (hour * 3600 + minute * 60 + second) / 86_400f
+        val hourAngle = dayFraction * 360f - 90f
+        val minuteAngle = (minute * 60 + second) / 3600f * 360f - 90f
+
+        drawHand(hourAngle, length = innerRadius * 0.6f, width = d * 0.035f)
+        drawHand(minuteAngle, length = innerRadius * 0.92f, width = d * 0.02f)
+
+        // Asje in het midden.
+        drawCircle(Color.Black, radius = d * 0.03f)
+        drawCircle(Color.White, radius = d * 0.022f)
+        drawCircle(Color.Black, radius = d * 0.008f)
+    }
+}
+
+private fun DrawScope.drawHand(angleDegrees: Float, length: Float, width: Float) {
+    val rad = Math.toRadians(angleDegrees.toDouble())
+    val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+    val start = center - dir * (length * 0.12f) // klein staartje aan de andere kant
+    val end = center + dir * length
+    // Donkere rand eronder, zodat de wijzer ook over tekst en gekleurde bogen leesbaar blijft.
+    drawLine(Color.Black, start, end, strokeWidth = width + 4f, cap = StrokeCap.Round)
+    drawLine(Color.White, start, end, strokeWidth = width, cap = StrokeCap.Round)
 }
 
 private fun DrawScope.pointOnCircle(minute: Int, r: Float): Offset {

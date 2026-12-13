@@ -1,22 +1,27 @@
 package nl.jopapp.dagcirkel
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,17 +32,24 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.tooling.preview.devices.WearDevices
-import androidx.compose.ui.tooling.preview.Preview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import java.time.LocalTime
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.atan2
 
 class MainActivity : ComponentActivity() {
@@ -47,15 +59,79 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val dutch: Locale = Locale.forLanguageTag("nl-NL")
+private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", dutch)
+
+/** Hoe vaak de agenda opnieuw wordt gelezen terwijl de app open is. */
+private const val CALENDAR_REFRESH_MS = 5 * 60_000L
+
 @Composable
-fun DagcirkelApp(events: List<AgendaEvent> = sampleEvents) {
+fun DagcirkelApp() {
+    val context = LocalContext.current
+    val now by rememberNow()
+
+    // Toestemming om de agenda te lezen.
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> hasPermission = granted }
+    LaunchedEffect(Unit) {
+        if (!hasPermission) permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+    }
+
+    // Agenda opnieuw lezen bij openen van de app en elke paar minuten.
+    var refreshKey by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        refreshKey++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CALENDAR_REFRESH_MS)
+            refreshKey++
+        }
+    }
+
+    val today = now.toLocalDate()
+    val calendarEvents by produceState<List<AgendaEvent>?>(null, hasPermission, refreshKey, today) {
+        value = if (hasPermission) {
+            withContext(Dispatchers.IO) { CalendarRepository.loadDay(context, today) }
+        } else {
+            null
+        }
+    }
+
+    // Zonder toestemming tonen we de voorbeeld-afspraken.
+    val isSample = !hasPermission
+    val events = if (isSample) sampleEvents else calendarEvents.orEmpty()
+
+    DagcirkelScreen(
+        events = events,
+        now = now,
+        isSample = isSample,
+        onRequestPermission = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
+    )
+}
+
+@Composable
+fun DagcirkelScreen(
+    events: List<AgendaEvent>,
+    now: LocalDateTime,
+    isSample: Boolean,
+    onRequestPermission: () -> Unit = {},
+) {
     MaterialTheme {
-        val now by rememberMinuteOfDay()
-        var selected by remember { mutableIntStateOf(defaultSelection(events, now)) }
+        val nowMinute = now.hour * 60 + now.minute
+        var selected by remember(events) { mutableIntStateOf(defaultSelection(events, nowMinute)) }
         var rotaryAccumulator by remember { mutableFloatStateOf(0f) }
         val focusRequester = remember { FocusRequester() }
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
@@ -77,8 +153,9 @@ fun DagcirkelApp(events: List<AgendaEvent> = sampleEvents) {
                 .focusRequester(focusRequester)
                 .focusable()
                 // Tikken op een afspraak selecteert die; tikken ergens anders gaat naar de volgende.
-                .pointerInput(events) {
+                .pointerInput(events, isSample) {
                     detectTapGestures { pos ->
+                        if (isSample) onRequestPermission()
                         if (events.isEmpty()) return@detectTapGestures
                         val dx = pos.x - size.width / 2f
                         val dy = pos.y - size.height / 2f
@@ -90,13 +167,42 @@ fun DagcirkelApp(events: List<AgendaEvent> = sampleEvents) {
                 },
             contentAlignment = Alignment.Center,
         ) {
+            val dialSize = if (maxWidth < maxHeight) maxWidth else maxHeight
+
             AgendaDial(
                 events = events,
-                nowMinute = now,
+                nowMinute = nowMinute,
                 selectedIndex = selected,
                 modifier = Modifier.fillMaxSize(),
             )
-            CenterInfo(events.getOrNull(selected), now)
+
+            // Datum in de bovenste helft.
+            Text(
+                text = now.format(dateFormat).replace(".", ""),
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = dialSize * 0.29f),
+            )
+
+            // Geselecteerde afspraak in de onderste helft.
+            EventInfo(
+                event = events.getOrNull(selected),
+                isSample = isSample,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = dialSize * 0.25f)
+                    .fillMaxWidth(0.55f),
+            )
+
+            ClockHands(
+                hour = now.hour,
+                minute = now.minute,
+                second = now.second,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -104,49 +210,47 @@ fun DagcirkelApp(events: List<AgendaEvent> = sampleEvents) {
 }
 
 @Composable
-private fun CenterInfo(event: AgendaEvent?, now: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth(0.5f)
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = formatMinute(now),
-            color = Color.White,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-        )
+private fun EventInfo(event: AgendaEvent?, isSample: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (event != null) {
             Text(
                 text = event.title,
                 color = event.color,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = event.timeRange,
-                color = Color(0xFFBDBDBD),
-                fontSize = 11.sp,
-            )
+            Text(text = event.timeRange, color = Color(0xFFBDBDBD), fontSize = 11.sp)
         } else {
-            Text(text = "Geen afspraken", color = Color(0xFFBDBDBD), fontSize = 12.sp)
+            Text(
+                text = "Geen afspraken",
+                color = Color(0xFFBDBDBD),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (isSample) {
+            Text(
+                text = "voorbeeld · tik voor agenda",
+                color = Color(0xFF757575),
+                fontSize = 9.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
 
-/** Huidige minuut van de dag, ververst elke 30 seconden. */
+/** Huidige tijd, ververst elke 5 seconden zodat de minutenwijzer soepel meeloopt. */
 @Composable
-private fun rememberMinuteOfDay(): State<Int> = produceState(currentMinuteOfDay()) {
+private fun rememberNow() = produceState(LocalDateTime.now()) {
     while (true) {
-        value = currentMinuteOfDay()
-        delay(30_000)
+        value = LocalDateTime.now()
+        delay(5_000)
     }
 }
-
-private fun currentMinuteOfDay(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
 /** Kies de afspraak die nu bezig is, anders de eerstvolgende, anders de eerste. */
 private fun defaultSelection(events: List<AgendaEvent>, now: Int): Int {
@@ -159,5 +263,9 @@ private fun defaultSelection(events: List<AgendaEvent>, now: Int): Int {
 @Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)
 @Composable
 private fun DagcirkelPreview() {
-    DagcirkelApp()
+    DagcirkelScreen(
+        events = sampleEvents,
+        now = LocalDateTime.of(2026, 12, 13, 10, 10, 0),
+        isSample = true,
+    )
 }
