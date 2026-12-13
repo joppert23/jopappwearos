@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eenvoudig app-icoon: een donkere cirkel met drie gekleurde dagdelen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF1E1E1E"
+        android:pathData="M24,0a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+    <path
+        android:strokeColor="#FF26A69A"
+        android:strokeWidth="6"
+        android:pathData="M24,8a16,16 0,0 1,16 16" />
+    <path
+        android:strokeColor="#FFFF7043"
+        android:strokeWidth="6"
+        android:pathData="M40,24a16,16 0,0 1,-16 16" />
+    <path
+        android:strokeColor="#FF5C6BC0"
+        android:strokeWidth="6"
+        android:pathData="M18.5,39a16,16 0,0 1,-8.3 -20" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M24,24L33,15" />
+</vector>
