@@ -149,6 +149,8 @@ class ReminderRefreshWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         LessonReminders.schedule(applicationContext)
+        // Geofences verdwijnen o.a. na een herstart of update; daarom ook hier opnieuw klaarzetten.
+        SchoolLocation.register(applicationContext)
         return Result.success()
     }
 }

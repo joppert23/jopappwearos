@@ -2,6 +2,7 @@ package nl.jopapp.dagcirkel
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,9 +79,14 @@ fun DagcirkelApp() {
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // Pas na de agenda-vraag om locatie vragen, zodat er niet twee vragen tegelijk komen.
+    var calendarAsked by rememberSaveable { mutableStateOf(hasPermission) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> hasPermission = granted }
+    ) { granted ->
+        hasPermission = granted
+        calendarAsked = true
+    }
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
     }
@@ -88,6 +95,9 @@ fun DagcirkelApp() {
     LaunchedEffect(hasPermission) {
         if (hasPermission) LessonReminders.start(context)
     }
+
+    // Locatie: om de app automatisch te openen als je op school aankomt.
+    SchoolLocationPermissions(ready = calendarAsked)
 
     // Agenda opnieuw lezen bij openen van de app en elke paar minuten.
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -122,6 +132,47 @@ fun DagcirkelApp() {
         onRequestPermission = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
         onLongPress = { LessonReminders.vibrate(context) },
     )
+}
+
+/**
+ * Vraagt (eenmalig per keer dat de app opent) om locatie op de achtergrond en meldingen,
+ * en zet daarna de geofence rond school klaar.
+ * Android vraagt "altijd toestaan" voor achtergrondlocatie in een aparte, tweede stap.
+ */
+@Composable
+private fun SchoolLocationPermissions(ready: Boolean) {
+    if (!SchoolLocation.isConfigured) return
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf(false) }
+
+    val backgroundLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { SchoolLocation.register(context) }
+
+    val foregroundLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+    }
+
+    LaunchedEffect(ready) {
+        if (!ready || asked) return@LaunchedEffect
+        asked = true
+        if (SchoolLocation.hasLocationPermissions(context)) {
+            SchoolLocation.register(context)
+        } else {
+            val wanted = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            foregroundLauncher.launch(wanted.toTypedArray())
+        }
+    }
 }
 
 @Composable
@@ -186,16 +237,23 @@ fun DagcirkelScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Datum in de bovenste helft.
-            Text(
-                text = now.format(dateFormat).replace(".", ""),
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+            // Datum in de bovenste helft, met daaronder het lesuur volgens het rooster.
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = dialSize * 0.29f),
-            )
+                    .padding(top = dialSize * 0.27f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = now.format(dateFormat).replace(".", ""),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Lesrooster.statusOp(now)?.let { status ->
+                    Text(text = status, color = Color(0xFFFFD54F), fontSize = 10.sp)
+                }
+            }
 
             // Geselecteerde afspraak in de onderste helft.
             EventInfo(

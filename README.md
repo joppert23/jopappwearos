@@ -9,6 +9,11 @@ zie je het vak, het lokaal, de klassen en het lesuur.
 
 **10 minuten voor het einde van elke les trilt het horloge**, ook als de app dicht is.
 
+Onder de datum staat altijd welk lesuur (of welke pauze) het volgens het rooster is.
+
+**Bij aankomst op school opent de app vanzelf**. Daarvoor moeten de coördinaten van de
+school in `SchoolLocation.kt` staan, en de app moet locatie "altijd" mogen gebruiken.
+
 Zonder toestemming voor de agenda toont de app voorbeeld-afspraken. In de emulator is de
 agenda leeg, want daar is geen telefoon aan gekoppeld.
 
@@ -41,5 +46,6 @@ Vanaf de commandoregel bouw je met `./gradlew assembleDebug`. De APK komt dan in
 | `AgendaEvent.kt` | Het model van een afspraak en de voorbeeld-afspraken |
 | `CalendarRepository.kt` | Leest de afspraken uit de agenda op het horloge |
 | `Lesson.kt` | Herkent lessen uit de Somtoday-agenda (lokaal, klassen, vak) |
-| `Lesrooster.kt` | De lestijden, om het lesuur te bepalen. **Hier vul je je lestijden in** |
+| `Lesrooster.kt` | De lestijden: het lesuur van een les, en het huidige lesuur |
 | `LessonReminders.kt` | De trilling 10 minuten voor het einde van een les |
+| `SchoolLocation.kt` | De app openen bij aankomst op school. **Hier staan de coördinaten van school** |

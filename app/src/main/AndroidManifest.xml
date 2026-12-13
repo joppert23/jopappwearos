@@ -14,6 +14,13 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- De app automatisch openen bij aankomst op school. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <queries>
         <provider android:authorities="com.google.android.wearable.provider.calendar" />
     </queries>
@@ -42,6 +49,10 @@
 
         <receiver
             android:name=".LessonAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".SchoolGeofenceReceiver"
             android:exported="false" />
 
         <receiver
