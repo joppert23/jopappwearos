@@ -29,11 +29,10 @@ object SchoolLocation {
 
     /**
      * Coördinaten van het Calandlyceum, Pieter Calandlaan 182, Amsterdam.
-     * TODO: invullen (Google Maps: lang op de school drukken, dan staan ze bovenin).
-     * Zolang deze null zijn, staat automatisch openen uit.
+     * (Uit Google Maps: lang op het gebouw drukken.) Zet ze op null om automatisch openen uit te zetten.
      */
-    val LATITUDE: Double? = null
-    val LONGITUDE: Double? = null
+    val LATITUDE: Double? = 52.3538445
+    val LONGITUDE: Double? = 4.8064253
 
     /** Straal van de cirkel rond de school, in meters. */
     private const val RADIUS_METERS = 150f
