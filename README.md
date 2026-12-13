@@ -3,14 +3,21 @@
 Een Wear OS-app die je dag laat zien als een 24-uursklok. Elke afspraak is een gekleurde
 boog op de ring, en de witte wijzer geeft aan hoe laat het nu is.
 
-Deze eerste versie gebruikt nog **test-afspraken** (zie `AgendaEvent.kt`). Je echte agenda
-koppelen is de volgende stap.
+De app leest je agenda op het horloge, die Wear OS vanaf je telefoon synchroniseert.
+Lessen uit de **Somtoday agenda** (titel "lokaal - klassen - vak") worden herkend. Van een les
+zie je het vak, het lokaal, de klassen en het lesuur.
+
+**10 minuten voor het einde van elke les trilt het horloge**, ook als de app dicht is.
+
+Zonder toestemming voor de agenda toont de app voorbeeld-afspraken. In de emulator is de
+agenda leeg, want daar is geen telefoon aan gekoppeld.
 
 ## Bediening
 
 - **Draaiknop / draaiende rand:** door de afspraken bladeren.
 - **Tikken op een boog:** die afspraak selecteren.
 - **Tikken ergens anders:** naar de volgende afspraak.
+- **Lang indrukken:** test de trilling.
 
 In het midden zie je de huidige tijd en de naam en tijden van de geselecteerde afspraak.
 
@@ -31,4 +38,8 @@ Vanaf de commandoregel bouw je met `./gradlew assembleDebug`. De APK komt dan in
 |---|---|
 | `MainActivity.kt` | Het scherm, de draaiknop en tikken, en de tekst in het midden |
 | `AgendaDial.kt` | Tekent de 24-uursring, de afspraken, de uurstreepjes en de wijzer |
-| `AgendaEvent.kt` | Het model van een afspraak en de test-afspraken |
+| `AgendaEvent.kt` | Het model van een afspraak en de voorbeeld-afspraken |
+| `CalendarRepository.kt` | Leest de afspraken uit de agenda op het horloge |
+| `Lesson.kt` | Herkent lessen uit de Somtoday-agenda (lokaal, klassen, vak) |
+| `Lesrooster.kt` | De lestijden, om het lesuur te bepalen. **Hier vul je je lestijden in** |
+| `LessonReminders.kt` | De trilling 10 minuten voor het einde van een les |

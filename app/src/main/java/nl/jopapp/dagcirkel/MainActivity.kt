@@ -84,6 +84,11 @@ fun DagcirkelApp() {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
     }
 
+    // Lesherinneringen (trillen voor het einde van de les) klaarzetten zodra we de agenda mogen lezen.
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) LessonReminders.start(context)
+    }
+
     // Agenda opnieuw lezen bij openen van de app en elke paar minuten.
     var refreshKey by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -115,6 +120,7 @@ fun DagcirkelApp() {
         now = now,
         isSample = isSample,
         onRequestPermission = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
+        onLongPress = { LessonReminders.vibrate(context) },
     )
 }
 
@@ -124,6 +130,7 @@ fun DagcirkelScreen(
     now: LocalDateTime,
     isSample: Boolean,
     onRequestPermission: () -> Unit = {},
+    onLongPress: () -> Unit = {},
 ) {
     MaterialTheme {
         val nowMinute = now.hour * 60 + now.minute
@@ -154,7 +161,10 @@ fun DagcirkelScreen(
                 .focusable()
                 // Tikken op een afspraak selecteert die; tikken ergens anders gaat naar de volgende.
                 .pointerInput(events, isSample) {
-                    detectTapGestures { pos ->
+                    detectTapGestures(
+                        // Lang indrukken: test de trilling van de lesherinnering.
+                        onLongPress = { onLongPress() },
+                    ) { pos ->
                         if (isSample) onRequestPermission()
                         if (events.isEmpty()) return@detectTapGestures
                         val dx = pos.x - size.width / 2f
@@ -211,25 +221,56 @@ fun DagcirkelScreen(
 
 @Composable
 private fun EventInfo(event: AgendaEvent?, isSample: Boolean, modifier: Modifier = Modifier) {
+    val grey = Color(0xFFBDBDBD)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (event != null) {
-            Text(
-                text = event.title,
-                color = event.color,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            Text(text = event.timeRange, color = Color(0xFFBDBDBD), fontSize = 11.sp)
-        } else {
-            Text(
+        val lesson = event?.lesson
+        when {
+            event == null -> Text(
                 text = "Geen afspraken",
-                color = Color(0xFFBDBDBD),
+                color = grey,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
             )
+
+            lesson != null -> {
+                // Les: vak groot, daaronder lokaal en klassen, dan lesuur en tijd.
+                Text(
+                    text = lesson.subject,
+                    color = event.color,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val roomAndGroups = listOfNotNull(lesson.room?.let { "lokaal $it" }, lesson.groups)
+                    .joinToString(" · ")
+                if (roomAndGroups.isNotEmpty()) {
+                    Text(
+                        text = roomAndGroups,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                val time = listOfNotNull(event.lesuur?.let { "${it}e uur" }, event.timeRange)
+                    .joinToString(" · ")
+                Text(text = time, color = grey, fontSize = 10.sp)
+            }
+
+            else -> {
+                Text(
+                    text = event.title,
+                    color = event.color,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                Text(text = event.timeRange, color = grey, fontSize = 11.sp)
+            }
         }
         if (isSample) {
             Text(
