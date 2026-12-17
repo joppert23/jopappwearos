@@ -102,9 +102,10 @@ fun AgendaDial(
 }
 
 /**
- * Klokwijzers vanuit het midden.
- * De kleine (uur)wijzer draait één keer per dag rond, net als de 24-uursring.
- * De grote (minuten)wijzer draait één keer per uur rond.
+ * Klokwijzers vanuit het midden, zoals op een gewone klok:
+ * de kleine (uur)wijzer draait twee keer per dag rond (12 uur),
+ * de grote (minuten)wijzer één keer per uur.
+ * Waar je in de dag zit, staat los daarvan met de witte markering op de 24-uursring.
  */
 @Composable
 fun ClockHands(
@@ -118,8 +119,8 @@ fun ClockHands(
         val ringWidth = d * 0.11f
         val innerRadius = d / 2f - ringWidth - d * 0.02f
 
-        val dayFraction = (hour * 3600 + minute * 60 + second) / 86_400f
-        val hourAngle = dayFraction * 360f - 90f
+        val halfDayFraction = ((hour % 12) * 3600 + minute * 60 + second) / 43_200f
+        val hourAngle = halfDayFraction * 360f - 90f
         val minuteAngle = (minute * 60 + second) / 3600f * 360f - 90f
 
         drawHand(hourAngle, length = innerRadius * 0.6f, width = d * 0.035f)
