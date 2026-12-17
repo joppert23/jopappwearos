@@ -48,6 +48,25 @@
             </intent-filter>
         </activity>
 
+        <!-- Complicatie "Lesuur" voor op de wijzerplaat. -->
+        <service
+            android:name=".LesuurComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="Lesuur"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <!-- Vangnet: elk half uur opnieuw ophalen; de tijdlijn regelt de wissels zelf. -->
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="1800" />
+        </service>
+
         <receiver
             android:name=".LessonAlarmReceiver"
             android:exported="false" />

@@ -17,6 +17,12 @@ school in `SchoolLocation.kt` staan, en de app moet locatie "altijd" mogen gebru
 Zonder toestemming voor de agenda toont de app voorbeeld-afspraken. In de emulator is de
 agenda leeg, want daar is geen telefoon aan gekoppeld.
 
+## Complicatie op je wijzerplaat
+
+Dagcirkel biedt een complicatie **Lesuur**. Houd je wijzerplaat ingedrukt, kies **Aanpassen**,
+tik op een vakje en kies **Dagcirkel → Lesuur**. Je ziet dan bijvoorbeeld `3e` boven `036`,
+in de pauze het lokaal van je volgende les, en bij een tussenuur `vrij`.
+
 ## Bediening
 
 - **Draaiknop / draaiende rand:** door je afspraken bladeren, tot 14 dagen vooruit. De ring
@@ -49,4 +55,5 @@ Vanaf de commandoregel bouw je met `./gradlew assembleDebug`. De APK komt dan in
 | `Lesson.kt` | Herkent lessen uit de Somtoday-agenda (lokaal, klassen, vak) |
 | `Lesrooster.kt` | De lestijden: het lesuur van een les, en het huidige lesuur |
 | `LessonReminders.kt` | De trilling 10 minuten voor het einde van een les |
+| `LesuurComplication.kt` | Complicatie "Lesuur" voor op je wijzerplaat (lesuur, lokaal, pauze) |
 | `SchoolLocation.kt` | De app openen bij aankomst op school. **Hier staan de coördinaten van school** |
