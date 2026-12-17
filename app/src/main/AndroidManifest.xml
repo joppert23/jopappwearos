@@ -23,6 +23,7 @@
 
     <queries>
         <provider android:authorities="com.google.android.wearable.provider.calendar" />
+        <provider android:authorities="com.android.calendar" />
     </queries>
 
     <application

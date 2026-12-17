@@ -22,13 +22,14 @@ private const val MINUTES_PER_DAY = 24 * 60
 private fun angleFor(minute: Int): Float = minute / MINUTES_PER_DAY.toFloat() * 360f - 90f
 
 /**
- * Een 24-uursklok: elke afspraak is een gekleurde boog op de ring,
- * de witte wijzer geeft de huidige tijd aan.
+ * Een 24-uursring: elke afspraak is een gekleurde boog, de witte markering op de ring
+ * laat zien waar je nu in de dag zit ([nowMinute] is null als de ring een andere dag toont).
+ * Binnenin staan 12, 3, 6 en 9 voor de gewone klokwijzers.
  */
 @Composable
 fun AgendaDial(
     events: List<AgendaEvent>,
-    nowMinute: Int,
+    nowMinute: Int?,
     selectedIndex: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -80,11 +81,12 @@ fun AgendaDial(
             )
         }
 
-        // Labels 0, 6, 12 en 18 binnen de ring.
+        // Klokgetallen 12, 3, 6 en 9 voor de wijzers. Op de 24-uursring vallen die precies
+        // op 0, 6, 12 en 18 uur, dus we gebruiken die posities.
         val labelRadius = radius - ringWidth / 2f - size.minDimension * 0.06f
-        listOf(0, 6, 12, 18).forEach { hour ->
-            val layout = textMeasurer.measure(hour.toString(), labelStyle)
-            val p = pointOnCircle(hour * 60, labelRadius)
+        listOf(0 to "12", 6 to "3", 12 to "6", 18 to "9").forEach { (position, label) ->
+            val layout = textMeasurer.measure(label, labelStyle)
+            val p = pointOnCircle(position * 60, labelRadius)
             drawText(
                 textLayoutResult = layout,
                 topLeft = Offset(
@@ -94,7 +96,8 @@ fun AgendaDial(
             )
         }
 
-        // Markering op de ring: hier zit je nu in je dag.
+        // Markering op de ring: hier zit je nu in je dag (alleen als de ring vandaag toont).
+        if (nowMinute == null) return@Canvas
         val markInner = radius - ringWidth / 2f - size.minDimension * 0.015f
         val markOuter = radius + ringWidth / 2f + margin / 2f
         drawRadialLine(nowMinute, markInner, markOuter, Color.White, ringWidth * 0.18f, StrokeCap.Round)

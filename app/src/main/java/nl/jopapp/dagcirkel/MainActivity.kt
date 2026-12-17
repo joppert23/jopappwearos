@@ -49,7 +49,10 @@ import androidx.wear.tooling.preview.devices.WearDevices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+import java.time.temporal.IsoFields
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.atan2
@@ -63,6 +66,12 @@ class MainActivity : ComponentActivity() {
 
 private val dutch: Locale = Locale.forLanguageTag("nl-NL")
 private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", dutch)
+
+/** Hoeveel dagen vooruit je met de draaiknop door je afspraken kunt bladeren. */
+private const val DAYS_AHEAD = 14
+
+/** Na hoeveel milliseconden zonder draaien of tikken de app terugspringt naar nu. */
+private const val RETURN_TO_NOW_MS = 2_000L
 
 /** Hoe vaak de agenda opnieuw wordt gelezen terwijl de app open is. */
 private const val CALENDAR_REFRESH_MS = 5 * 60_000L
@@ -100,9 +109,12 @@ fun DagcirkelApp() {
     SchoolLocationPermissions(ready = calendarAsked)
 
     // Agenda opnieuw lezen bij openen van de app en elke paar minuten.
+    // Bij openen springt de selectie ook terug naar "nu".
     var refreshKey by remember { mutableIntStateOf(0) }
+    var resumeCount by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         refreshKey++
+        resumeCount++
         onPauseOrDispose { }
     }
     LaunchedEffect(Unit) {
@@ -115,7 +127,7 @@ fun DagcirkelApp() {
     val today = now.toLocalDate()
     val calendarEvents by produceState<List<AgendaEvent>?>(null, hasPermission, refreshKey, today) {
         value = if (hasPermission) {
-            withContext(Dispatchers.IO) { CalendarRepository.loadDay(context, today) }
+            withContext(Dispatchers.IO) { CalendarRepository.loadDays(context, today, DAYS_AHEAD) }
         } else {
             null
         }
@@ -123,12 +135,13 @@ fun DagcirkelApp() {
 
     // Zonder toestemming tonen we de voorbeeld-afspraken.
     val isSample = !hasPermission
-    val events = if (isSample) sampleEvents else calendarEvents.orEmpty()
+    val events = if (isSample) sampleEvents(today) else calendarEvents.orEmpty()
 
     DagcirkelScreen(
         events = events,
         now = now,
         isSample = isSample,
+        resetKey = resumeCount,
         onRequestPermission = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
         onLongPress = { LessonReminders.vibrate(context) },
     )
@@ -180,12 +193,37 @@ fun DagcirkelScreen(
     events: List<AgendaEvent>,
     now: LocalDateTime,
     isSample: Boolean,
+    resetKey: Int = 0,
     onRequestPermission: () -> Unit = {},
     onLongPress: () -> Unit = {},
 ) {
     MaterialTheme {
+        val today = now.toLocalDate()
         val nowMinute = now.hour * 60 + now.minute
-        var selected by remember(events) { mutableIntStateOf(defaultSelection(events, nowMinute)) }
+
+        // De gekozen afspraak, onthouden als sleutel zodat hij blijft staan als de agenda
+        // opnieuw wordt gelezen. Null = de afspraak van "nu".
+        var selectedKey by remember(resetKey) { mutableStateOf<String?>(null) }
+        val selected = events.indexOfFirst { it.key == selectedKey }
+            .takeIf { it >= 0 } ?: defaultSelection(events, today, nowMinute)
+        fun select(index: Int) {
+            selectedKey = events.getOrNull(index.coerceIn(0, events.lastIndex))?.key
+        }
+        // Na even niets doen springt hij vanzelf terug naar nu. Elke keer draaien of tikken
+        // start de wachttijd opnieuw, dus tijdens het bladeren gebeurt het niet.
+        LaunchedEffect(selectedKey) {
+            if (selectedKey != null) {
+                delay(RETURN_TO_NOW_MS)
+                selectedKey = null
+            }
+        }
+
+        // De ring toont de dag van de gekozen afspraak.
+        val selectedEvent = events.getOrNull(selected)
+        val shownDay = selectedEvent?.date ?: today
+        val isToday = shownDay == today
+        val dayEvents = events.filter { it.date == shownDay }
+
         var rotaryAccumulator by remember { mutableFloatStateOf(0f) }
         val focusRequester = remember { FocusRequester() }
 
@@ -193,37 +231,44 @@ fun DagcirkelScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                // Draaiknop (of draaiende rand): door de afspraken bladeren.
+                // Draaiknop (of draaiende rand): naar de vorige/volgende afspraak, ook op andere dagen.
                 .onRotaryScrollEvent { event ->
                     if (events.isEmpty()) return@onRotaryScrollEvent false
                     rotaryAccumulator += event.verticalScrollPixels
                     val step = 60f
+                    var index = selected
                     while (rotaryAccumulator > step) {
-                        selected = (selected + 1) % events.size
+                        index++
                         rotaryAccumulator -= step
                     }
                     while (rotaryAccumulator < -step) {
-                        selected = (selected - 1 + events.size) % events.size
+                        index--
                         rotaryAccumulator += step
                     }
+                    if (index != selected) select(index)
                     true
                 }
                 .focusRequester(focusRequester)
                 .focusable()
-                // Tikken op een afspraak selecteert die; tikken ergens anders gaat naar de volgende.
-                .pointerInput(events, isSample) {
+                .pointerInput(events, isSample, shownDay) {
                     detectTapGestures(
                         // Lang indrukken: test de trilling van de lesherinnering.
                         onLongPress = { onLongPress() },
                     ) { pos ->
                         if (isSample) onRequestPermission()
-                        if (events.isEmpty()) return@detectTapGestures
                         val dx = pos.x - size.width / 2f
                         val dy = pos.y - size.height / 2f
+                        // Tik in het midden: terug naar nu.
+                        val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                        if (distance < size.width * 0.3f) {
+                            selectedKey = null
+                            return@detectTapGestures
+                        }
+                        // Tik op de ring: die afspraak van de getoonde dag kiezen.
                         val degrees = (Math.toDegrees(atan2(dy, dx).toDouble()) + 90.0 + 360.0) % 360.0
                         val minute = (degrees / 360.0 * 24 * 60).toInt()
-                        val hit = events.indexOfFirst { it.contains(minute) }
-                        selected = if (hit >= 0) hit else (selected + 1) % events.size
+                        val hit = dayEvents.firstOrNull { it.contains(minute) }
+                        if (hit != null) selectedKey = hit.key
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -231,13 +276,15 @@ fun DagcirkelScreen(
             val dialSize = if (maxWidth < maxHeight) maxWidth else maxHeight
 
             AgendaDial(
-                events = events,
-                nowMinute = nowMinute,
-                selectedIndex = selected,
+                events = dayEvents,
+                nowMinute = if (isToday) nowMinute else null,
+                selectedIndex = dayEvents.indexOf(selectedEvent),
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Datum in de bovenste helft, met daaronder het lesuur volgens het rooster.
+            // Bovenin: dag, datum en week van de getoonde dag, met daaronder het lesuur
+            // (vandaag) of hoe ver die dag weg is (andere dag).
+            val dayColor = if (isToday) Color.White else Color(0xFF4FC3F7)
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -245,19 +292,24 @@ fun DagcirkelScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = now.format(dateFormat).replace(".", ""),
-                    color = Color.White,
+                    text = "${shownDay.format(dateFormat).replace(".", "")} · wk ${shownDay.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
+                    color = dayColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                Lesrooster.statusOp(now)?.let { status ->
-                    Text(text = status, color = Color(0xFFFFD54F), fontSize = 10.sp)
+                val subline = if (isToday) Lesrooster.statusOp(now) else relativeDay(today, shownDay)
+                subline?.let {
+                    Text(
+                        text = it,
+                        color = if (isToday) Color(0xFFFFD54F) else dayColor,
+                        fontSize = 10.sp,
+                    )
                 }
             }
 
             // Geselecteerde afspraak in de onderste helft.
             EventInfo(
-                event = events.getOrNull(selected),
+                event = selectedEvent,
                 isSample = isSample,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -351,20 +403,38 @@ private fun rememberNow() = produceState(LocalDateTime.now()) {
     }
 }
 
-/** Kies de afspraak die nu bezig is, anders de eerstvolgende, anders de eerste. */
-private fun defaultSelection(events: List<AgendaEvent>, now: Int): Int {
-    val current = events.indexOfFirst { it.contains(now) }
+/** "morgen", "over 3 dagen", "gisteren" … voor een andere dag dan vandaag. */
+private fun relativeDay(today: LocalDate, day: LocalDate): String {
+    val diff = ChronoUnit.DAYS.between(today, day)
+    return when {
+        diff == 1L -> "morgen"
+        diff == -1L -> "gisteren"
+        diff > 1L -> "over $diff dagen"
+        else -> "${-diff} dagen geleden"
+    }
+}
+
+/**
+ * Kies de afspraak die nu bezig is, anders de eerstvolgende (ook op een latere dag),
+ * anders de laatste.
+ */
+private fun defaultSelection(events: List<AgendaEvent>, today: LocalDate, nowMinute: Int): Int {
+    if (events.isEmpty()) return -1
+    val current = events.indexOfFirst { it.date == today && it.contains(nowMinute) }
     if (current >= 0) return current
-    val next = events.indexOfFirst { it.startMinute > now }
-    return if (next >= 0) next else 0
+    val next = events.indexOfFirst {
+        it.date > today || (it.date == today && it.startMinute > nowMinute)
+    }
+    return if (next >= 0) next else events.lastIndex
 }
 
 @Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)
 @Composable
 private fun DagcirkelPreview() {
+    val now = LocalDateTime.of(2026, 12, 16, 10, 10, 0)
     DagcirkelScreen(
-        events = sampleEvents,
-        now = LocalDateTime.of(2026, 12, 13, 10, 10, 0),
+        events = sampleEvents(now.toLocalDate()),
+        now = now,
         isSample = true,
     )
 }

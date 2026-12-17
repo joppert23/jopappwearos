@@ -19,9 +19,10 @@ agenda leeg, want daar is geen telefoon aan gekoppeld.
 
 ## Bediening
 
-- **Draaiknop / draaiende rand:** door de afspraken bladeren.
+- **Draaiknop / draaiende rand:** door je afspraken bladeren, tot 14 dagen vooruit. De ring
+  toont dan die dag; bovenin staan dag, datum en weeknummer. Na 2 seconden springt hij terug naar nu.
 - **Tikken op een boog:** die afspraak selecteren.
-- **Tikken ergens anders:** naar de volgende afspraak.
+- **Tikken in het midden:** direct terug naar nu.
 - **Lang indrukken:** test de trilling.
 
 In het midden zie je de huidige tijd en de naam en tijden van de geselecteerde afspraak.

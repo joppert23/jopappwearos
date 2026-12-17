@@ -25,9 +25,10 @@ data class CalendarInstance(
 /**
  * Leest afspraken uit de agenda op het horloge.
  *
- * Wear OS synchroniseert de agenda van de gekoppelde telefoon naar het horloge
- * (ongeveer de komende 24 uur). Zonder gekoppelde telefoon, zoals in de emulator,
- * is de lijst dus leeg.
+ * Eerst proberen we de gewone Android-agenda (als het horloge die heeft, met alle
+ * afspraken). Anders gebruiken we de agenda die Wear OS vanaf de telefoon synchroniseert;
+ * die bevat meestal alleen ongeveer de komende 24 uur.
+ * Zonder gekoppelde telefoon, zoals in de emulator, is de lijst leeg.
  */
 object CalendarRepository {
 
@@ -42,7 +43,18 @@ object CalendarRepository {
 
     /** Alle afspraken die (deels) tussen [fromMillis] en [toMillis] vallen. */
     fun loadInstances(context: Context, fromMillis: Long, toMillis: Long): List<CalendarInstance> {
-        val uri = WearableCalendarContract.Instances.CONTENT_URI.buildUpon().also {
+        val full = query(context, CalendarContract.Instances.CONTENT_URI, fromMillis, toMillis)
+        if (full.isNotEmpty()) return full
+        return query(context, WearableCalendarContract.Instances.CONTENT_URI, fromMillis, toMillis)
+    }
+
+    private fun query(
+        context: Context,
+        instancesUri: android.net.Uri,
+        fromMillis: Long,
+        toMillis: Long,
+    ): List<CalendarInstance> {
+        val uri = instancesUri.buildUpon().also {
             ContentUris.appendId(it, fromMillis)
             ContentUris.appendId(it, toMillis)
         }.build()
@@ -74,33 +86,45 @@ object CalendarRepository {
         } catch (e: SecurityException) {
             Log.w(TAG, "Geen toegang tot de agenda", e)
         } catch (e: Exception) {
-            Log.w(TAG, "Agenda lezen mislukt", e)
+            Log.w(TAG, "Agenda lezen mislukt ($instancesUri)", e)
         }
         return result.sortedBy { it.beginMillis }
     }
 
-    /** De afspraken van één dag, klaar om op de 24-uursklok te tekenen. */
-    fun loadDay(context: Context, date: LocalDate): List<AgendaEvent> {
+    /**
+     * De afspraken vanaf [firstDay], [days] dagen lang, per dag klaar om op de 24-uursring
+     * te tekenen. Een afspraak over middernacht heen komt op elke dag waarop hij valt.
+     */
+    fun loadDays(context: Context, firstDay: LocalDate, days: Int): List<AgendaEvent> {
         val zone = ZoneId.systemDefault()
-        val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val from = firstDay.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = firstDay.plusDays(days.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+        // Hele-dag-afspraken (verjaardagen e.d.) passen niet als boog op de klok.
+        val instances = loadInstances(context, from, to).filterNot { it.allDay }
 
-        return loadInstances(context, dayStart, dayEnd)
-            // Hele-dag-afspraken (verjaardagen e.d.) passen niet als boog op de klok.
-            .filterNot { it.allDay }
-            .mapIndexedNotNull { index, inst ->
-                val start = toMinuteOfDay(inst.beginMillis, dayStart)
-                val end = toMinuteOfDay(inst.endMillis, dayStart)
-                if (end <= start) return@mapIndexedNotNull null
-                AgendaEvent(
-                    title = inst.title,
-                    startMinute = start,
-                    endMinute = end,
-                    color = inst.color?.let { Color(it).copy(alpha = 1f) }
-                        ?: fallbackColors[index % fallbackColors.size],
-                    lesson = inst.lesson,
-                )
-            }
+        val result = mutableListOf<AgendaEvent>()
+        for (d in 0 until days) {
+            val date = firstDay.plusDays(d.toLong())
+            val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            instances
+                .filter { it.beginMillis < dayEnd && it.endMillis > dayStart }
+                .forEachIndexed { index, inst ->
+                    val start = toMinuteOfDay(inst.beginMillis, dayStart)
+                    val end = toMinuteOfDay(inst.endMillis, dayStart)
+                    if (end <= start) return@forEachIndexed
+                    result += AgendaEvent(
+                        title = inst.title,
+                        startMinute = start,
+                        endMinute = end,
+                        color = inst.color?.let { Color(it).copy(alpha = 1f) }
+                            ?: fallbackColors[index % fallbackColors.size],
+                        lesson = inst.lesson,
+                        date = date,
+                    )
+                }
+        }
+        return result.sortedWith(compareBy({ it.date }, { it.startMinute }))
     }
 
     /** Minuten vanaf middernacht, afgekapt op deze dag (00:00 tot 24:00). */
