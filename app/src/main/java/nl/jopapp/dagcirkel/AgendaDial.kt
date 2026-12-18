@@ -16,21 +16,25 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val MINUTES_PER_DAY = 24 * 60
+/** Eén rondje op de ring is 12 uur, net als bij de kleine wijzer. */
+const val MINUTES_PER_TURN = 12 * 60
 
-/** Hoek in graden voor een minuut, met 00:00 bovenaan en met de klok mee. */
-private fun angleFor(minute: Int): Float = minute / MINUTES_PER_DAY.toFloat() * 360f - 90f
+/** Hoek in graden voor een minuut van de dag, met 12 uur bovenaan en met de klok mee. */
+private fun angleFor(minute: Int): Float =
+    (minute % MINUTES_PER_TURN) / MINUTES_PER_TURN.toFloat() * 360f - 90f
 
 /**
- * Een 24-uursring: elke afspraak is een gekleurde boog, de witte markering op de ring
- * laat zien waar je nu in de dag zit ([nowMinute] is null als de ring een andere dag toont).
- * Binnenin staan 12, 3, 6 en 9 voor de gewone klokwijzers.
+ * Een 12-uursring, gelijk met de klokwijzers: elke afspraak is een gekleurde boog, de witte
+ * markering laat zien hoe laat het nu is ([nowMinute] is null als de ring een andere dag toont).
+ * Alleen de 12 uur vanaf [windowStart] (minuut van de dag) worden getekend, zodat ochtend en
+ * avond niet over elkaar heen vallen. Binnenin staan 12, 3, 6 en 9.
  */
 @Composable
 fun AgendaDial(
     events: List<AgendaEvent>,
     nowMinute: Int?,
     selectedIndex: Int,
+    windowStart: Int,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -52,14 +56,14 @@ fun AgendaDial(
 
         // Afspraken als bogen. De geselecteerde is fel, de rest wat gedimd.
         events.forEachIndexed { index, event ->
-            val start = event.startMinute.coerceIn(0, MINUTES_PER_DAY)
-            val end = event.endMinute.coerceIn(0, MINUTES_PER_DAY)
+            val start = maxOf(event.startMinute, windowStart)
+            val end = minOf(event.endMinute, windowStart + MINUTES_PER_TURN)
             if (end <= start) return@forEachIndexed
             val isSelected = index == selectedIndex
             drawArc(
                 color = event.color.copy(alpha = if (isSelected) 1f else 0.5f),
                 startAngle = angleFor(start),
-                sweepAngle = (end - start) / MINUTES_PER_DAY.toFloat() * 360f,
+                sweepAngle = (end - start) / MINUTES_PER_TURN.toFloat() * 360f,
                 useCenter = false,
                 topLeft = arcTopLeft,
                 size = arcSize,
@@ -68,8 +72,8 @@ fun AgendaDial(
         }
 
         // Uurstreepjes over de ring heen.
-        for (hour in 0 until 24) {
-            val major = hour % 6 == 0
+        for (hour in 0 until 12) {
+            val major = hour % 3 == 0
             val length = if (major) ringWidth else ringWidth * 0.35f
             val outer = radius + ringWidth / 2f
             drawRadialLine(
@@ -81,12 +85,11 @@ fun AgendaDial(
             )
         }
 
-        // Klokgetallen 12, 3, 6 en 9 voor de wijzers. Op de 24-uursring vallen die precies
-        // op 0, 6, 12 en 18 uur, dus we gebruiken die posities.
+        // Klokgetallen 12, 3, 6 en 9.
         val labelRadius = radius - ringWidth / 2f - size.minDimension * 0.06f
-        listOf(0 to "12", 6 to "3", 12 to "6", 18 to "9").forEach { (position, label) ->
+        listOf(0 to "12", 3 to "3", 6 to "6", 9 to "9").forEach { (hour, label) ->
             val layout = textMeasurer.measure(label, labelStyle)
-            val p = pointOnCircle(position * 60, labelRadius)
+            val p = pointOnCircle(hour * 60, labelRadius)
             drawText(
                 textLayoutResult = layout,
                 topLeft = Offset(
@@ -96,7 +99,7 @@ fun AgendaDial(
             )
         }
 
-        // Markering op de ring: hier zit je nu in je dag (alleen als de ring vandaag toont).
+        // Markering op de ring: zo laat is het nu (alleen als de ring vandaag toont).
         if (nowMinute == null) return@Canvas
         val markInner = radius - ringWidth / 2f - size.minDimension * 0.015f
         val markOuter = radius + ringWidth / 2f + margin / 2f
@@ -108,7 +111,7 @@ fun AgendaDial(
  * Klokwijzers vanuit het midden, zoals op een gewone klok:
  * de kleine (uur)wijzer draait twee keer per dag rond (12 uur),
  * de grote (minuten)wijzer één keer per uur.
- * Waar je in de dag zit, staat los daarvan met de witte markering op de 24-uursring.
+ * De ring eromheen gebruikt dezelfde 12-uursverdeling als de kleine wijzer.
  */
 @Composable
 fun ClockHands(

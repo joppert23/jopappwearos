@@ -223,6 +223,7 @@ fun DagcirkelScreen(
         val shownDay = selectedEvent?.date ?: today
         val isToday = shownDay == today
         val dayEvents = events.filter { it.date == shownDay }
+        val windowStart = ringWindowStart(dayEvents, selectedEvent, if (isToday) nowMinute else null)
 
         var rotaryAccumulator by remember { mutableFloatStateOf(0f) }
         val focusRequester = remember { FocusRequester() }
@@ -250,7 +251,7 @@ fun DagcirkelScreen(
                 }
                 .focusRequester(focusRequester)
                 .focusable()
-                .pointerInput(events, isSample, shownDay) {
+                .pointerInput(events, isSample, shownDay, windowStart) {
                     detectTapGestures(
                         // Lang indrukken: test de trilling van de lesherinnering.
                         onLongPress = { onLongPress() },
@@ -266,7 +267,9 @@ fun DagcirkelScreen(
                         }
                         // Tik op de ring: die afspraak van de getoonde dag kiezen.
                         val degrees = (Math.toDegrees(atan2(dy, dx).toDouble()) + 90.0 + 360.0) % 360.0
-                        val minute = (degrees / 360.0 * 24 * 60).toInt()
+                        val clockMinute = (degrees / 360.0 * MINUTES_PER_TURN).toInt()
+                        // De ring is 12 uur: neem het tijdstip dat in het getoonde venster valt.
+                        val minute = windowStart + (clockMinute - windowStart).mod(MINUTES_PER_TURN)
                         val hit = dayEvents.firstOrNull { it.contains(minute) }
                         if (hit != null) selectedKey = hit.key
                     }
@@ -279,6 +282,7 @@ fun DagcirkelScreen(
                 events = dayEvents,
                 nowMinute = if (isToday) nowMinute else null,
                 selectedIndex = dayEvents.indexOf(selectedEvent),
+                windowStart = windowStart,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -426,6 +430,28 @@ private fun defaultSelection(events: List<AgendaEvent>, today: LocalDate, nowMin
         it.date > today || (it.date == today && it.startMinute > nowMinute)
     }
     return if (next >= 0) next else events.lastIndex
+}
+
+/** Hoeveel minuten van een lopende afspraak nog op de ring blijven staan. */
+private const val MAX_LOOK_BACK = 2 * 60
+
+/**
+ * Vanaf welke minuut van de dag de ring 12 uur laat zien: vandaag vanaf nu ([nowMinute]), op een
+ * andere dag (null) vanaf de eerste afspraak. Het venster schuift op als de gekozen afspraak er
+ * anders niet in past, zodat die altijd zichtbaar is.
+ */
+private fun ringWindowStart(dayEvents: List<AgendaEvent>, selected: AgendaEvent?, nowMinute: Int?): Int {
+    val base = nowMinute ?: dayEvents.minOfOrNull { it.startMinute } ?: 0
+    return when {
+        selected == null -> base
+        // Bezig: laat ook het begin zien, maar bij een lange afspraak niet te ver terug.
+        nowMinute != null && selected.contains(nowMinute) ->
+            maxOf(selected.startMinute, nowMinute - MAX_LOOK_BACK)
+        selected.startMinute < base -> selected.startMinute
+        selected.endMinute > base + MINUTES_PER_TURN ->
+            minOf(selected.startMinute, selected.endMinute - MINUTES_PER_TURN)
+        else -> base
+    }
 }
 
 @Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)

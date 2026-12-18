@@ -1,7 +1,9 @@
 # Dagcirkel (jopappwearos)
 
-Een Wear OS-app die je dag laat zien als een 24-uursklok. Elke afspraak is een gekleurde
-boog op de ring, en de witte wijzer geeft aan hoe laat het nu is.
+Een Wear OS-app die je dag laat zien op een 12-uursklok. Elke afspraak is een gekleurde
+boog op de ring, op dezelfde plek als waar de kleine wijzer dan staat. De ring toont 12 uur:
+vandaag vanaf nu, op een andere dag vanaf de eerste afspraak. Blader je naar een afspraak
+daarbuiten, dan schuift de ring mee.
 
 De app leest je agenda op het horloge, die Wear OS vanaf je telefoon synchroniseert.
 Lessen uit de **Somtoday agenda** (titel "lokaal - klassen - vak") worden herkend. Van een les
@@ -43,7 +45,7 @@ Vanaf de commandoregel bouw je met `./gradlew assembleDebug`. De APK komt dan in
 | Bestand | Wat het doet |
 |---|---|
 | `MainActivity.kt` | Het scherm, de draaiknop en tikken, en de tekst in het midden |
-| `AgendaDial.kt` | Tekent de 24-uursring, de afspraken, de uurstreepjes en de wijzer |
+| `AgendaDial.kt` | Tekent de 12-uursring, de afspraken, de uurstreepjes en de wijzer |
 | `AgendaEvent.kt` | Het model van een afspraak en de voorbeeld-afspraken |
 | `CalendarRepository.kt` | Leest de afspraken uit de agenda op het horloge |
 | `Lesson.kt` | Herkent lessen uit de Somtoday-agenda (lokaal, klassen, vak) |

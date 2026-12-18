@@ -92,7 +92,7 @@ object CalendarRepository {
     }
 
     /**
-     * De afspraken vanaf [firstDay], [days] dagen lang, per dag klaar om op de 24-uursring
+     * De afspraken vanaf [firstDay], [days] dagen lang, per dag klaar om op de ring
      * te tekenen. Een afspraak over middernacht heen komt op elke dag waarop hij valt.
      */
     fun loadDays(context: Context, firstDay: LocalDate, days: Int): List<AgendaEvent> {
