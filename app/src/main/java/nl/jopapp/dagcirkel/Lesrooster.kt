@@ -35,20 +35,31 @@ object Lesrooster {
     fun lesuurVoor(startMinute: Int): Int? =
         uren.firstOrNull { kotlin.math.abs(it.begin - startMinute) <= SPELING_MINUTEN }?.nummer
 
+    /** Wat er volgens het rooster op een moment is. */
+    sealed interface Moment {
+        data class Les(val nummer: Int, val eind: Int) : Moment
+        data class Pauze(val tot: Int) : Moment
+    }
+
+    /** Het lesuur of de pauze op dit moment, of null buiten schooltijd en in het weekend. */
+    fun momentOp(now: LocalDateTime): Moment? {
+        if (now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY) return null
+        val minute = now.hour * 60 + now.minute
+        if (minute < uren.first().begin || minute >= uren.last().eind) return null
+        uren.firstOrNull { minute >= it.begin && minute < it.eind }?.let { return Moment.Les(it.nummer, it.eind) }
+        return Moment.Pauze(uren.first { it.begin > minute }.begin)
+    }
+
+    /** Alle begin- en eindtijden van het rooster, in minuten vanaf middernacht. */
+    val grenzen: List<Int> get() = uren.flatMap { listOf(it.begin, it.eind) }.distinct().sorted()
+
     /**
      * Wat er volgens het rooster nu is, bijvoorbeeld "3e uur · tot 11:15" of "pauze · tot 10:30".
      * Null buiten schooltijd en in het weekend.
      */
-    fun statusOp(now: LocalDateTime): String? {
-        if (now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY) return null
-        val minute = now.hour * 60 + now.minute
-        if (minute < uren.first().begin || minute >= uren.last().eind) return null
-
-        uren.firstOrNull { minute >= it.begin && minute < it.eind }?.let {
-            return "${it.nummer}e uur · tot ${formatMinute(it.eind)}"
-        }
-        // Tussen twee uren in: pauze tot het volgende uur begint.
-        val volgende = uren.first { it.begin > minute }
-        return "pauze · tot ${formatMinute(volgende.begin)}"
+    fun statusOp(now: LocalDateTime): String? = when (val m = momentOp(now)) {
+        is Moment.Les -> "${m.nummer}e uur · tot ${formatMinute(m.eind)}"
+        is Moment.Pauze -> "pauze · tot ${formatMinute(m.tot)}"
+        null -> null
     }
 }

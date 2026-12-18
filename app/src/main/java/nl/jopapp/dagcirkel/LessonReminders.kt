@@ -151,6 +151,8 @@ class ReminderRefreshWorker(context: Context, params: WorkerParameters) :
         LessonReminders.schedule(applicationContext)
         // Geofences verdwijnen o.a. na een herstart of update; daarom ook hier opnieuw klaarzetten.
         SchoolLocation.register(applicationContext)
+        // Roosterwijzigingen ook doorgeven aan de complicatie op de wijzerplaat.
+        LesuurComplicationService.requestUpdate(applicationContext)
         return Result.success()
     }
 }
